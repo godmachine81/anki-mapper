@@ -1,0 +1,15 @@
+Source: anki-mapper
+Section: utils
+Priority: optional
+Maintainer: Ricky Lance Poore <godmachine81@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all
+Standards-Version: 4.6.2
+Homepage: https://github.com/godmachine81/anki-mapper
+Rules-Requires-Root: no
+
+Package: anki-mapper
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-evdev, bluez, systemd
+Description: Bluetooth HID input remapper for Linux using evdev and uinput
+ anki-mapper matches paired Bluetooth remotes by hardware address (device.uniq)
+ and emits mapped key events through uinput for Anki and other applications.

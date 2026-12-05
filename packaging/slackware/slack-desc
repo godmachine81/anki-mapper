@@ -1,0 +1,15 @@
+# HOW TO EDIT THIS FILE:
+# The "handy ruler" below makes it very manageable to edit a description.
+
+           |-----handy-ruler------------------------------------------------------|
+anki-mapper: anki-mapper (Bluetooth HID input remapper for Linux)
+anki-mapper:
+anki-mapper: anki-mapper matches paired Bluetooth HID remotes by hardware address
+anki-mapper: (device.uniq) and emits mapped key events through uinput for Anki
+anki-mapper: and other applications on Linux.
+anki-mapper:
+anki-mapper: Homepage: https://github.com/godmachine81/anki-mapper
+anki-mapper:
+anki-mapper:
+anki-mapper:
+anki-mapper:

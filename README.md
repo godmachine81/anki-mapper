@@ -86,3 +86,18 @@ Remapping still depends on normal OS and hardware conditions:
 ```bash
 sudo journalctl -u anki-mapper.service -n 25 --no-pager
 ```
+
+## Distro Packaging
+
+Packaging templates are provided under `packaging/` alongside a standard `Makefile` (`make install` / `make uninstall`) that installs files non-interactively without network calls or changes to user home directories:
+
+* **Fedora:** `packaging/fedora/anki-mapper.spec`
+* **Debian / Ubuntu:** `packaging/debian/control` and `packaging/debian/rules`
+* **Gentoo:** `packaging/gentoo/anki-mapper-0.1.0.ebuild`
+* **Slackware:** `packaging/slackware/anki-mapper.SlackBuild` and `packaging/slackware/slack-desc`
+
+Example local staged install into a temporary directory:
+
+```bash
+make install DESTDIR=/tmp/anki-mapper-pkg PREFIX=/usr
+```
