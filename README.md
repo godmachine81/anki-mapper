@@ -31,7 +31,6 @@ Other Bluetooth input devices that emit standard `EV_KEY` events over Linux `evd
 Run `install_anki_mapper.sh` from the repository directory:
 
 ```bash
-#!/bin/bash
 ./install_anki_mapper.sh
 ```
 
@@ -42,28 +41,24 @@ The installer checks for existing packages, pulls repository updates via `git pu
 Configure button mappings for a paired remote:
 
 ```bash
-#!/bin/bash
 anki-mapper configure
 ```
 
 Check service state and configured remotes:
 
 ```bash
-#!/bin/bash
 anki-mapper status
 ```
 
 Run the input daemon directly in the foreground:
 
 ```bash
-#!/bin/bash
 anki-mapper daemon
 ```
 
 Manage the `systemd` service:
 
 ```bash
-#!/bin/bash
 anki-mapper service start
 anki-mapper service stop
 anki-mapper service pause
@@ -89,6 +84,5 @@ Remapping still depends on normal OS and hardware conditions:
 3. Inspect recent logs if keys do not register:
 
 ```bash
-#!/bin/bash
 sudo journalctl -u anki-mapper.service -n 25 --no-pager
 ```
