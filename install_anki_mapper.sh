@@ -9,10 +9,14 @@ command -v python3 >/dev/null 2>&1 || {
 }
 if ! python3 -c "import evdev" >/dev/null 2>&1; then
   echo "[*] Installing evdev for Python 3..."
-  if command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y python3-evdev 2>/dev/null || python3 -m pip install --user --break-system-packages evdev || sudo python3 -m pip install evdev
+  if command -v dnf >/dev/null 2>&1 && sudo dnf install -y python3-evdev 2>/dev/null; then
+    echo "[+] Installed python3-evdev via dnf."
+  elif command -v uv >/dev/null 2>&1; then
+    uv pip install --system --break-system-packages evdev 2>/dev/null || uv pip install evdev
+  elif command -v python3 >/dev/null 2>&1 && python3 -m pip --version >/dev/null 2>&1; then
+    python3 -m pip install --user --break-system-packages evdev 2>/dev/null || sudo python3 -m pip install evdev
   else
-    python3 -m pip install --user --break-system-packages evdev 2>/dev/null || pip install evdev
+    echo "[!] Could not auto-install evdev; install python3-evdev or uv/pip manually."
   fi
 fi
 if ! command -v bluetoothctl >/dev/null 2>&1 && command -v dnf >/dev/null 2>&1; then
