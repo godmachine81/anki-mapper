@@ -3,7 +3,12 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN="/usr/local/bin/anki-mapper"
 CFG="$HOME/.config/anki-mapper"
-install -m 0755 "$DIR/anki-mapper" "$BIN"
+sudo systemctl stop anki-mapper.service 2>/dev/null || true
+if [ -e "$BIN" ]; then
+  sudo chattr -i "$BIN" 2>/dev/null || true
+  sudo rm -f "$BIN"
+fi
+sudo install -m 0755 "$DIR/anki-mapper" "$BIN"
 mkdir -p "$CFG"
 if [ ! -f "$CFG/mappings.json" ] && [ -f "$DIR/config/mappings.example.json" ]; then
   cp "$DIR/config/mappings.example.json" "$CFG/mappings.json"

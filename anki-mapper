@@ -296,6 +296,23 @@ def interactive_wizard():
     print("Done! Test your remote buttons now.")
 
 
+def _safe_uinput(codes, name="Anki-Remapped-Virtual-Keyboard"):
+    clean = sorted({int(c) for c in (codes or []) if isinstance(c, int) and not isinstance(c, bool) and c >= 0})
+    if not clean:
+        clean = [ecodes.KEY_A]
+    try:
+        return UInput({ecodes.EV_KEY: clean}, name=name)
+    except OSError:
+        ui = UInput({ecodes.EV_KEY: [ecodes.KEY_A]}, name=name)
+        for c in clean:
+            if c == ecodes.KEY_A:
+                continue
+            try:
+                ui.write(ecodes.EV_KEY, c, 0)
+            except OSError:
+                pass
+        return ui
+
 def run_daemon():
     cfg = load_config()
     configured_devices = cfg.get("devices", {})
@@ -304,7 +321,7 @@ def run_daemon():
         sys.exit(1)
 
     all_key_codes = [v for k, v in ecodes.ecodes.items() if k.startswith("KEY_") and isinstance(v, int) and 0 <= v < ecodes.KEY_MAX]
-    ui = UInput({ecodes.EV_KEY: all_key_codes}, name="Anki-Remapped-Virtual-Keyboard")
+    ui = _safe_uinput(all_key_codes, name="Anki-Remapped-Virtual-Keyboard")
     active_grabs = {}
 
     print("[*] Anki Mapper daemon started. Monitoring Bluetooth/USB remotes...")
