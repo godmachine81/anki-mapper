@@ -14,6 +14,7 @@ Anki Mapper lets you use Bluetooth remote clickers to send custom keyboard short
 - Python 3 (`python3`) and `evdev` (`pip install evdev` or Fedora package `python3-evdev`).
 - Bluetooth tools (`bluez` / `bluetoothctl`), `systemd` (`systemctl`, `journalctl`, `systemd-tmpfiles`), and `sudo` for installing system files.
 ## Commands & Syntax
+- `anki-mapper service <start|stop|pause|unpause|restart|status>`: Easy way to manage the background service (`start` turns it on, `stop` turns it off, `pause` freezes it temporarily without losing state, `unpause` resumes it, `restart` reloads it after changes, and `status` shows its current state).
 - `anki-mapper configure`: Interactive setup wizard. Wake your remote, run the command, press a button on that remote so it is identified, optionally enter a nickname (or press `Enter` to keep the default), press each button you want to remap one at a time, press `Enter` on your regular keyboard when done recording buttons, and pick or type a shortcut for each button.
 - `anki-mapper status`: Prints your configured remotes, Bluetooth MAC / device identifiers, and mapped key bindings from `~/.config/anki-mapper/mappings.json`.
 - `anki-mapper daemon`: Background watcher loop that monitors input devices, grabs matched remotes, re-attaches them after sleep/wake, and emits remapped key events through `uinput` (normally managed by `anki-mapper.service`).
@@ -36,3 +37,13 @@ Anki Mapper lets you use Bluetooth remote clickers to send custom keyboard short
 2. Run `./install_anki_mapper.sh` from this repository folder and enter your `sudo` password when asked.
 3. Run `anki-mapper configure`, press a button on your remote so the wizard identifies it, optionally enter a nickname, press each button you want to map, press `Enter` on your keyboard when done recording buttons, and pick or type a shortcut (such as `Ctrl+C` or `Alt+Tab`) for each button.
 4. Check `anki-mapper status` and run `sudo journalctl -u anki-mapper.service -n 25 --no-pager` to verify the service is healthy.
+## Safe Checks & Interactive Prompts in install_anki_mapper.sh (Beginner Guide)
+- **Why this helps beginners:** If you already have `anki-mapper`, saved button mappings (`~/.config/anki-mapper/mappings.json`), or system files in place, the installer tells you what it found instead of silently overwriting your setup.
+- **What each prompt choice means:**
+  - `k` (**keep / skip**): Leaves your current file, config, or system setting alone and moves on (safest default if everything already works).
+  - `r` (**replace / update**): Installs the newer file or reapplies system settings (and backs up an existing `mappings.json` to `/tmp` first).
+  - `a` (**abort**): Stops the installer right away before making any changes.
+  - `alt` (**alternative path**): Lets you put the binary or config in another folder you choose instead of the default path.
+- **Everyday service & status examples:**
+  - Run `anki-mapper status` to see both your saved remotes and whether `anki-mapper.service` is active, paused (`freezer`), or enabled on boot.
+  - Run `anki-mapper service pause` when you want a quick break from remapping, `anki-mapper service unpause` to pick right back up, or `anki-mapper service restart` after editing settings.
