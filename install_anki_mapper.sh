@@ -23,5 +23,8 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 UNIT
-sudo systemctl daemon-reload && sudo systemctl enable --now anki-mapper.service
-sudo systemctl is-active anki-mapper.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now anki-mapper.service
+ls -la /dev/uinput
+systemctl is-enabled anki-mapper.service
+systemctl is-active anki-mapper.service
