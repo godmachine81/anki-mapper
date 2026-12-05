@@ -9,6 +9,7 @@ Anki Mapper lets you use Bluetooth remote clickers to send custom keyboard short
 - General compatibility: Any Bluetooth Low Energy (BLE), classic Bluetooth HID, or USB input device that sends key events (`EV_KEY`) through `/dev/input/event*` on Linux.
 - Tip: Some clickers switch modes (keyboard, scroll/mouse, or game/iOS). Map your buttons while the remote is in the exact mode you plan to use.
 ## What You Need
+- Automatic check/install: `install_anki_mapper.sh` now checks for `python3`, `evdev` (`python3-evdev` / `pip`), and `bluetoothctl` (`bluez`), loads the `uinput` module (`/etc/modules-load.d/anki-uinput.conf`), and restarts `anki-mapper.service`.
 - Linux kernel with `uinput` enabled and `/dev/uinput` permissions set (`0660`, `root:input`) via `/etc/tmpfiles.d/anki-uinput.conf`.
 - Python 3 (`python3`) and `evdev` (`pip install evdev` or Fedora package `python3-evdev`).
 - Bluetooth tools (`bluez` / `bluetoothctl`), `systemd` (`systemctl`, `journalctl`, `systemd-tmpfiles`), and `sudo` for installing system files.
