@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import select
+import sys
+import time
+from pathlib import Path
+import evdev
+from evdev import InputDevice, UInput, ecodes
+
+CONFIG_PATH = Path.home() / ".config" / "anki-mapper" / "mappings.json"
+
+PRODUCTIVITY_PRESETS = {
+    "1": ("Browser Copy (Ctrl+C)", ["KEY_LEFTCTRL", "KEY_C"]),
+    "2": ("Browser Paste (Ctrl+V)", ["KEY_LEFTCTRL", "KEY_V"]),
+    "3": ("Terminal Copy (Ctrl+Shift+C)", ["KEY_LEFTCTRL", "KEY_LEFTSHIFT", "KEY_C"]),
+    "4": ("Terminal Paste (Ctrl+Shift+V)", ["KEY_LEFTCTRL", "KEY_LEFTSHIFT", "KEY_V"]),
+    "5": ("Next Tab (Ctrl+Tab)", ["KEY_LEFTCTRL", "KEY_TAB"]),
+    "6": ("Prev Tab (Ctrl+Shift+Tab)", ["KEY_LEFTCTRL", "KEY_LEFTSHIFT", "KEY_TAB"]),
+    "7": ("Switch Window: Browser <-> Terminal (Alt+Tab)", ["KEY_LEFTALT", "KEY_TAB"]),
+    "8": ("Close Tab (Ctrl+W)", ["KEY_LEFTCTRL", "KEY_W"]),
+    "9": ("New Tab (Ctrl+T)", ["KEY_LEFTCTRL", "KEY_T"]),
+    "10": ("Focus URL / Search Bar (Ctrl+L)", ["KEY_LEFTCTRL", "KEY_L"]),
+    "11": ("Browser Back (Alt+Left)", ["KEY_LEFTALT", "KEY_LEFT"]),
+    "12": ("Browser Forward (Alt+Right)", ["KEY_LEFTALT", "KEY_RIGHT"]),
+    "13": ("Page Up (KEY_PAGEUP)", ["KEY_PAGEUP"]),
+    "14": ("Page Down (KEY_PAGEDOWN)", ["KEY_PAGEDOWN"]),
+    "15": ("Terminal Interrupt (Ctrl+C)", ["KEY_LEFTCTRL", "KEY_C"]),
+    "16": ("Enter / Execute (KEY_ENTER)", ["KEY_ENTER"]),
+}
+
+FRIENDLY_ALIASES = {
+    "ctrl": "KEY_LEFTCTRL", "control": "KEY_LEFTCTRL", "lctrl": "KEY_LEFTCTRL", "rctrl": "KEY_RIGHTCTRL",
+    "shift": "KEY_LEFTSHIFT", "lshift": "KEY_LEFTSHIFT", "rshift": "KEY_RIGHTSHIFT",
+    "alt": "KEY_LEFTALT", "lalt": "KEY_LEFTALT", "ralt": "KEY_RIGHTALT",
+    "super": "KEY_LEFTMETA", "meta": "KEY_LEFTMETA", "win": "KEY_LEFTMETA",
+    "tab": "KEY_TAB", "enter": "KEY_ENTER", "return": "KEY_ENTER", "esc": "KEY_ESC", "escape": "KEY_ESC",
+    "space": "KEY_SPACE", "backspace": "KEY_BACKSPACE", "delete": "KEY_DELETE", "del": "KEY_DELETE",
+    "up": "KEY_UP", "down": "KEY_DOWN", "left": "KEY_LEFT", "right": "KEY_RIGHT",
+    "pgup": "KEY_PAGEUP", "pageup": "KEY_PAGEUP", "pgdn": "KEY_PAGEDOWN", "pagedown": "KEY_PAGEDOWN",
+    "home": "KEY_HOME", "end": "KEY_END",
+}
+
+
+def load_config():
+    if CONFIG_PATH.exists():
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"devices": {}}
+
+
+def save_config(cfg):
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    print(f"\n[+] Saved configuration to {CONFIG_PATH}")
+
+
+def list_input_devices():
+    devices = []
+    for path in sorted(evdev.list_devices()):
+        try:
+            dev = InputDevice(path)
+            caps = dev.capabilities()
+            if ecodes.EV_KEY in caps and not dev.name.startswith("Anki-Remapped-"):
+                devices.append(dev)
+        except Exception:
+            continue
+    return devices
+
+
+def find_physical_keyboard():
+    for dev in list_input_devices():
+        caps = dev.capabilities().get(ecodes.EV_KEY, [])
+        if ecodes.KEY_A in caps and ecodes.KEY_Z in caps and ecodes.KEY_ENTER in caps:
+            return dev
+    return None
+
+
+def parse_manual_combo(raw_str):
+    tokens = [t.strip() for t in raw_str.replace("-", "+").split("+") if t.strip()]
+    resolved = []
+    for tok in tokens:
+        low = tok.lower()
+        if low in FRIENDLY_ALIASES:
+            code_name = FRIENDLY_ALIASES[low]
+        elif tok.upper().startswith("KEY_") or tok.upper().startswith("BTN_"):
+            code_name = tok.upper()
+        elif len(tok) == 1 and tok.isalnum():
+            code_name = f"KEY_{tok.upper()}"
+        elif low.startswith("f") and low[1:].isdigit():
+            code_name = f"KEY_F{low[1:]}"
+        else:
+            code_name = f"KEY_{tok.upper()}"
+
+        if not hasattr(ecodes, code_name):
+            raise ValueError(f"Unknown key token: '{tok}' (resolved to '{code_name}')")
+        resolved.append(code_name)
+    return resolved
+
+
+def capture_combo_from_keyboard():
+    kbd = find_physical_keyboard()
+    if not kbd:
+        print("[!] Could not auto-detect physical keyboard. Falling back to manual entry.")
+        return None
+
+    print(f"\n[*] Listening on keyboard: {kbd.name} ({kbd.path})")
+    print("[*] Press and hold your desired key combination, then release all keys...")
+    time.sleep(0.35)
+
+    while select.select([kbd.fd], [], [], 0.01)[0]:
+        for _ in kbd.read():
+            pass
+
+    pressed_order = []
+    currently_down = set()
+
+    try:
+        kbd.grab()
+        for event in kbd.read_loop():
+            if event.type != ecodes.EV_KEY:
+                continue
+            if event.code == ecodes.KEY_ENTER and event.value == 0 and not currently_down:
+                continue
+
+            if event.value == 1:
+                currently_down.add(event.code)
+                if event.code not in pressed_order:
+                    pressed_order.append(event.code)
+            elif event.value == 0:
+                currently_down.discard(event.code)
+                if pressed_order and not currently_down:
+                    break
+    finally:
+        try:
+            kbd.ungrab()
+        except Exception:
+            pass
+
+    names = []
+    for code in pressed_order:
+        name = ecodes.KEY.get(code) or ecodes.BTN.get(code)
+        if isinstance(name, list):
+            name = name[0]
+        if name:
+            names.append(name)
+    return names
+
+
+def choose_action_helper(button_label):
+    while True:
+        print(f"\n--- Map Remote Button: [{button_label}] ---")
+        print("  1) Pick from Productivity Presets (Copy/Paste, Browser<->Terminal, Tabs)")
+        print("  2) Capture key combination live from your physical keyboard")
+        print("  3) Type key combination manually (e.g. Ctrl+Shift+C, Alt+Tab, KEY_F5)")
+        print("  4) Skip / Leave unmapped")
+        choice = input("Select option [1-4]: ").strip()
+
+        if choice == "1":
+            print("\nAvailable Productivity Presets:")
+            for k, (desc, combo) in PRODUCTIVITY_PRESETS.items():
+                print(f"  {k:>2}) {desc:<45} -> {' + '.join(combo)}")
+            p = input("\nEnter preset number: ").strip()
+            if p in PRODUCTIVITY_PRESETS:
+                desc, combo = PRODUCTIVITY_PRESETS[p]
+                print(f"[+] Selected: {desc} ({' + '.join(combo)})")
+                return combo
+            print("[!] Invalid preset number.")
+
+        elif choice == "2":
+            combo = capture_combo_from_keyboard()
+            if combo:
+                print(f"[+] Captured combo: {' + '.join(combo)}")
+                confirm = input("Keep this combination? [Y/n]: ").strip().lower()
+                if confirm in ("", "y", "yes"):
+                    return combo
+
+        elif choice == "3":
+            print("\nExamples: Ctrl+C | Ctrl+Shift+V | Alt+Tab | Super+1 | KEY_PAGEDOWN")
+            raw = input("Type key combination: ").strip()
+            try:
+                combo = parse_manual_combo(raw)
+                print(f"[+] Parsed combo: {' + '.join(combo)}")
+                return combo
+            except ValueError as e:
+                print(f"[!] {e}")
+
+        elif choice == "4":
+            return None
+        else:
+            print("[!] Invalid choice.")
+
+
+def detect_remote_interactively():
+    devices = list_input_devices()
+    if not devices:
+        print("[!] No input devices found. Ensure your Bluetooth remote is paired and awake.")
+        sys.exit(1)
+
+    print("\n=== Detected Input Devices ===")
+    for idx, dev in enumerate(devices):
+        uniq = dev.uniq if dev.uniq else "no-mac"
+        print(f"  [{idx}] {dev.name} | Path: {dev.path} | MAC/Uniq: {uniq}")
+
+    print("\nPress ANY button on the Anki remote you want to configure (auto-detecting)...")
+    print("Or press Ctrl+C to cancel.")
+
+    fd_map = {dev.fd: dev for dev in devices}
+    target_dev = None
+
+    while target_dev is None:
+        r, _, _ = select.select(fd_map.keys(), [], [], 0.5)
+        for fd in r:
+            dev = fd_map[fd]
+            try:
+                for event in dev.read():
+                    if event.type == ecodes.EV_KEY and event.value == 1:
+                        target_dev = dev
+                        break
+            except BlockingIOError:
+                pass
+            if target_dev:
+                break
+
+    print(f"\n[+] Detected Remote: '{target_dev.name}' (MAC/Uniq: '{target_dev.uniq or 'N/A'}')")
+    time.sleep(0.3)
+    while select.select([target_dev.fd], [], [], 0.02)[0]:
+        for _ in target_dev.read():
+            pass
+    return target_dev
+
+
+def interactive_wizard():
+    cfg = load_config()
+    remote = detect_remote_interactively()
+
+    device_id = remote.uniq.strip() if remote.uniq and remote.uniq.strip() else remote.name
+    alias = input(f"Give this remote a friendly name (default: '{remote.name}'): ").strip() or remote.name
+
+    print("\n=== Step 1: Record Remote Buttons ===")
+    print("Press each button on your Anki remote one by one to register it.")
+    print("When you have pressed all buttons you want to map, press ENTER on your keyboard.\n")
+
+    recorded_codes = []
+    remote.grab()
+    try:
+        while True:
+            r, _, _ = select.select([remote.fd, sys.stdin], [], [])
+            if sys.stdin in r:
+                _ = sys.stdin.readline()
+                break
+            if remote.fd in r:
+                for event in remote.read():
+                    if event.type == ecodes.EV_KEY and event.value == 1:
+                        code_name = ecodes.KEY.get(event.code) or ecodes.BTN.get(event.code) or f"CODE_{event.code}"
+                        if isinstance(code_name, list):
+                            code_name = code_name[0]
+                        if event.code not in [c[0] for c in recorded_codes]:
+                            recorded_codes.append((event.code, code_name))
+                            print(f"  -> Recorded button #{len(recorded_codes)}: {code_name} (code {event.code})")
+                        else:
+                            print(f"  -> (Already recorded: {code_name})")
+    finally:
+        try:
+            remote.ungrab()
+        except Exception:
+            pass
+
+    if not recorded_codes:
+        print("[!] No buttons were recorded. Exiting.")
+        return
+
+    print(f"\n=== Step 2: Assign Functions to {len(recorded_codes)} Buttons ===")
+    existing_map = cfg["devices"].get(device_id, {}).get("mappings", {})
+    new_mappings = dict(existing_map)
+
+    for code, code_name in recorded_codes:
+        combo = choose_action_helper(f"{code_name} / code {code}")
+        if combo:
+            new_mappings[str(code)] = {
+                "source_name": code_name,
+                "target_combo": combo,
+            }
+
+    cfg["devices"][device_id] = {
+        "alias": alias,
+        "name": remote.name,
+        "uniq": remote.uniq or "",
+        "mappings": new_mappings,
+    }
+    save_config(cfg)
+    print("\nRestarting background service if active...")
+    os.system("systemctl --user restart anki-mapper.service 2>/dev/null || true")
+    print("Done! Test your remote buttons now.")
+
+
+def run_daemon():
+    cfg = load_config()
+    configured_devices = cfg.get("devices", {})
+    if not configured_devices:
+        print("[!] No remotes configured yet. Run 'anki-mapper configure' first.")
+        sys.exit(1)
+
+    all_key_codes = [v for k, v in ecodes.ecodes.items() if k.startswith("KEY_") and isinstance(v, int) and 0 <= v < ecodes.KEY_MAX]
+    ui = UInput({ecodes.EV_KEY: all_key_codes}, name="Anki-Remapped-Virtual-Keyboard")
+    active_grabs = {}
+
+    print("[*] Anki Mapper daemon started. Monitoring Bluetooth/USB remotes...")
+    try:
+        while True:
+            current_paths = set(evdev.list_devices())
+            for dead_path in list(active_grabs.keys()):
+                if dead_path not in current_paths:
+                    dev, dev_id = active_grabs.pop(dead_path)
+                    print(f"[-] Remote disconnected: {dev.name} ({dev_id})")
+                    try:
+                        dev.close()
+                    except Exception:
+                        pass
+
+            for path in current_paths:
+                if path in active_grabs:
+                    continue
+                try:
+                    dev = InputDevice(path)
+                    if dev.name.startswith("Anki-Remapped-"):
+                        dev.close()
+                        continue
+                    dev_id = dev.uniq.strip() if dev.uniq and dev.uniq.strip() else dev.name
+                    if dev_id in configured_devices:
+                        dev.grab()
+                        active_grabs[path] = (dev, dev_id)
+                        alias = configured_devices[dev_id].get("alias", dev.name)
+                        print(f"[+] Attached & grabbed '{alias}' ({dev_id}) on {path}")
+                    else:
+                        dev.close()
+                except Exception:
+                    continue
+
+            if not active_grabs:
+                time.sleep(1.0)
+                continue
+
+            fd_to_entry = {dev.fd: (path, dev, dev_id) for path, (dev, dev_id) in active_grabs.items()}
+            r, _, _ = select.select(fd_to_entry.keys(), [], [], 1.0)
+            for fd in r:
+                path, dev, dev_id = fd_to_entry[fd]
+                mappings = configured_devices[dev_id].get("mappings", {})
+                try:
+                    for event in dev.read():
+                        if event.type == ecodes.EV_KEY and event.value == 1:
+                            entry = mappings.get(str(event.code))
+                            if entry:
+                                target_codes = [getattr(ecodes, k) for k in entry["target_combo"] if hasattr(ecodes, k)]
+                                for tc in target_codes:
+                                    ui.write(ecodes.EV_KEY, tc, 1)
+                                ui.syn()
+                                time.sleep(0.015)
+                                for tc in reversed(target_codes):
+                                    ui.write(ecodes.EV_KEY, tc, 0)
+                                ui.syn()
+                except OSError:
+                    active_grabs.pop(path, None)
+                    print(f"[-] Remote went to sleep / disconnected: {dev_id}")
+                    try:
+                        dev.close()
+                    except Exception:
+                        pass
+    except KeyboardInterrupt:
+        print("\n[*] Stopping Anki Mapper daemon...")
+    finally:
+        for _, (dev, _) in active_grabs.items():
+            try:
+                dev.ungrab()
+                dev.close()
+            except Exception:
+                pass
+        ui.close()
+
+
+def show_status():
+    cfg = load_config()
+    devices = cfg.get("devices", {})
+    if not devices:
+        print("No remotes configured yet.")
+        return
+    for dev_id, info in devices.items():
+        print(f"\nRemote: {info.get('alias')} (ID/MAC: {dev_id})")
+        for code, m in info.get("mappings", {}).items():
+            print(f"  Button {m.get('source_name')} [{code}] -> {' + '.join(m.get('target_combo', []))}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Interactive Bluetooth/USB Anki Remote Remapper for Fedora")
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("configure", help="Interactively detect a remote, record buttons, and map shortcuts")
+    sub.add_parser("daemon", help="Run the background remapping daemon (hot-plug aware)")
+    sub.add_parser("status", help="Show current mappings for all configured remotes")
+
+    args = parser.parse_args()
+    if args.cmd == "configure":
+        interactive_wizard()
+    elif args.cmd == "daemon":
+        run_daemon()
+    elif args.cmd == "status":
+        show_status()
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

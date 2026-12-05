@@ -1,0 +1,40 @@
+{
+  "devices": {
+    "41:42:42:65:c4:d2": {
+      "alias": "Green Stouchi",
+      "name": "Stouchi Keyboard",
+      "uniq": "41:42:42:65:c4:d2",
+      "mappings": {
+        "2": {
+          "source_name": "KEY_1",
+          "target_combo": [
+            "KEY_LEFTCTRL",
+            "KEY_LEFTSHIFT",
+            "KEY_C"
+          ]
+        },
+        "3": {
+          "source_name": "KEY_2",
+          "target_combo": [
+            "KEY_LEFTALT",
+            "KEY_TAB"
+          ]
+        },
+        "57": {
+          "source_name": "KEY_SPACE",
+          "target_combo": [
+            "KEY_LEFTCTRL",
+            "KEY_LEFTSHIFT",
+            "KEY_V"
+          ]
+        },
+        "5": {
+          "source_name": "KEY_4",
+          "target_combo": [
+            "KEY_ENTER"
+          ]
+        }
+      }
+    }
+  }
+}
